@@ -37,6 +37,7 @@ from velov.api.database import (
     initialize_database,
     save_predictions,
 )
+from velov.api.model_source import resolve_model_dir
 from velov.api.schemas import (
     BatchPredictionRequest,
     BatchPredictionResponse,
@@ -74,14 +75,18 @@ def load_model(model_dir: Path) -> tuple[object, dict]:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Fourni : exécuté une fois au démarrage (avant yield) et à l'arrêt (après yield)."""
-    model_dir = Path(os.getenv("MODEL_DIR", "models"))
+    # TP7 : MODEL_URI (s3://<bucket>/models/v<N>) prend le pas sur MODEL_DIR. Le dossier est
+    # téléchargé depuis S3 au démarrage, puis chargé comme en local (même contrôle d'empreinte).
+    # Dans Fargate, boto3 utilise les identifiants temporaires du rôle de tâche : aucune clé.
+    source = os.getenv("MODEL_URI") or os.getenv("MODEL_DIR", "models")
     try:
+        model_dir = resolve_model_dir(os.getenv("MODEL_URI"), os.getenv("MODEL_DIR", "models"))
         STATE["model"], STATE["metadata"] = load_model(model_dir)
-        logger.info("Modèle %s chargé", STATE["metadata"]["model_version"])
+        logger.info("Modèle %s chargé depuis %s", STATE["metadata"]["model_version"], source)
         MODEL_INFO.clear()  # une seule version à la fois, même après un rechargement
         MODEL_INFO.labels(model_version=STATE["metadata"]["model_version"]).set(1)
     except Exception:
-        logger.exception("Échec du chargement du modèle depuis %s", model_dir)
+        logger.exception("Échec du chargement du modèle depuis %s", source)
     if database_configured():
         initialize_database()
         logger.info("PostgreSQL initialisé")

@@ -11,3 +11,5 @@ joblib==1.5.3
 psycopg[binary]==3.2.9
 # S6 : métriques Prometheus de l'API (/metrics)
 prometheus-fastapi-instrumentator==8.1.0
+# TP7 : lecture du modèle sur S3 avec MODEL_URI. Dans Fargate, identifiants du rôle de tâche.
+boto3==1.44.19
