@@ -33,3 +33,6 @@ dbt/.user.yml
 certs/
 reports/
 deploy/env.sh
+
+# TP7 : modèle exporté du registre avant dépôt sur S3 (jamais dans git)
+export/
