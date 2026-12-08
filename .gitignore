@@ -32,3 +32,4 @@ dbt/.user.yml
 # S6 : certificat TLS (la clé ne quitte jamais la machine) et rapports Evidently
 certs/
 reports/
+deploy/env.sh
