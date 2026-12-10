@@ -28,8 +28,10 @@ services:
       PGDATABASE: ${POSTGRES_DB:-velov}
       PGUSER: ${POSTGRES_USER:-velov}
       PGPASSWORD_FILE: /run/secrets/postgres_password
+      API_KEY_FILE: /run/secrets/api_key
     secrets:
       - postgres_password
+      - api_key
     depends_on:
       db:
         condition: service_healthy
@@ -54,6 +56,9 @@ volumes:
   pgadmin_data:
 
 secrets:
+  # TP8 : clé d'API exigée sur /v1 (en-tête X-API-Key). Créée sur la VM, jamais commitée.
+  api_key:
+    file: ${API_KEY_FILE_HOST:-./secrets/api_key}
   postgres_password:
     file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password}
   pgadmin_password:

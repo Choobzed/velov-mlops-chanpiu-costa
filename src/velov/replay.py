@@ -23,6 +23,7 @@ Usage :
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from pathlib import Path
 
@@ -70,9 +71,10 @@ def shift_to_this_week(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(timestamp=shifted).dropna(subset=["timestamp"])
 
 
-def replay(df: pd.DataFrame, url: str, verify: str | bool, pause: float) -> tuple[int, int]:
+def replay(df: pd.DataFrame, url: str, verify: str | bool, pause: float, api_key: str | None = None) -> tuple[int, int]:
     sent, errors = 0, 0
-    with httpx.Client(base_url=url, verify=verify, timeout=10) as client:
+    headers = {"X-API-Key": api_key} if api_key else {}  # TP8 : /v1 exige la clé
+    with httpx.Client(base_url=url, verify=verify, timeout=10, headers=headers) as client:
         for ts, hour in df.groupby("timestamp", sort=True):
             items = hour[RAW_COLUMNS].assign(timestamp=ts.isoformat()).to_dict(orient="records")
             for item in items:
@@ -95,12 +97,17 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--scenario", choices=SCENARIOS, default="normal")
     parser.add_argument("--pause", type=float, default=0.0, help="secondes entre deux heures rejouées")
+    parser.add_argument(
+        "--api-key",
+        default=os.getenv("VELOV_API_KEY"),
+        help="clé d'API (défaut : variable VELOV_API_KEY ; jamais en dur dans une commande commitée)",
+    )
     args = parser.parse_args()
 
     df = shift_to_this_week(apply_scenario(last_days(load_training_data(args.data)[0], args.days), args.scenario))
     verify: str | bool = str(args.cacert) if args.cacert else True
     start = time.perf_counter()
-    sent, errors = replay(df, args.url, verify, args.pause)
+    sent, errors = replay(df, args.url, verify, args.pause, args.api_key)
     print(
         f"{sent} observations rejouées ({df['timestamp'].nunique()} heures, scénario {args.scenario}) "
         f"en {time.perf_counter() - start:.1f} s, {errors} appel(s) en erreur"

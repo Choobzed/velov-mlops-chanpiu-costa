@@ -27,7 +27,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import psycopg
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from prometheus_client import Gauge
 from prometheus_fastapi_instrumentator import Instrumentator
 
@@ -44,6 +44,7 @@ from velov.api.schemas import (
     PredictionRequest,
     PredictionResponse,
 )
+from velov.api.security import load_api_key, require_api_key
 from velov.features import FEATURES, add_features
 from velov.train import METADATA_FILENAME, sha256_of
 
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
     # TP7 : MODEL_URI (s3://<bucket>/models/v<N>) prend le pas sur MODEL_DIR. Le dossier est
     # téléchargé depuis S3 au démarrage, puis chargé comme en local (même contrôle d'empreinte).
     # Dans Fargate, boto3 utilise les identifiants temporaires du rôle de tâche : aucune clé.
+    load_api_key()  # TP8 : sans clé, les routes /v1 répondent 503 (fermé par défaut)
     source = os.getenv("MODEL_URI") or os.getenv("MODEL_DIR", "models")
     try:
         model_dir = resolve_model_dir(os.getenv("MODEL_URI"), os.getenv("MODEL_DIR", "models"))
@@ -97,6 +99,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Vélo'v availability API", version="1.0.0", lifespan=lifespan)
+
+# TP8 : les routes /v1 exigent l'en-tête X-API-Key. /health et /ready restent ouvertes (sondes
+# de Docker, de Fargate et de la CI, elles ne révèlent rien) ; /metrics est bloqué par le proxy.
+PROTECTED = [Depends(require_api_key)]
 
 # Métriques HTTP (S6) : nombre de requêtes et durées par route, méthode et famille de statut
 # (2xx, 4xx, 5xx), publiées sur /metrics. Le proxy bloque /metrics (404) : seul Prometheus les
@@ -133,7 +139,7 @@ def ready() -> dict[str, str]:
     return {"status": "ready", "model_version": STATE["metadata"]["model_version"]}
 
 
-@app.get("/v1/model")
+@app.get("/v1/model", dependencies=PROTECTED)
 def model_info() -> dict[str, Any]:
     """Les métadonnées du modèle servi (TP6). `data.path` désigne les données qui l'ont entraîné :
     velov.replay et velov.monitor doivent utiliser les mêmes."""
@@ -143,12 +149,12 @@ def model_info() -> dict[str, Any]:
     return {**metadata, "data": {"path": metadata.get("data_source"), "sha256": metadata.get("data_sha256")}}
 
 
-@app.post("/v1/predict", response_model=PredictionResponse)
+@app.post("/v1/predict", response_model=PredictionResponse, dependencies=PROTECTED)
 def predict(request: PredictionRequest) -> PredictionResponse:
     return _predict([request])[0]
 
 
-@app.post("/v1/predict/batch", response_model=BatchPredictionResponse)
+@app.post("/v1/predict/batch", response_model=BatchPredictionResponse, dependencies=PROTECTED)
 def predict_batch(batch: BatchPredictionRequest) -> BatchPredictionResponse:
     """Plusieurs stations en un appel (TP6, utilisé par velov.replay). Un seul model.predict pour
     tout le lot : le coût fixe mesuré au TP5 n'est payé qu'une fois."""

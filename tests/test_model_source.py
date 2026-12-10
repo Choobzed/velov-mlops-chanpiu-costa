@@ -63,7 +63,7 @@ def test_download_prefix_ignore_le_dossier_console(model_dir, tmp_path):
     assert sorted(p.name for p in out.iterdir()) == sorted(p.name for p in model_dir.iterdir())
 
 
-def test_api_charge_depuis_model_uri(model_dir, tmp_path, monkeypatch):
+def test_api_charge_depuis_model_uri(model_dir, tmp_path, monkeypatch, api_key):
     """Même contrôle d'empreinte qu'en local : /ready passe, /v1/model donne la version."""
     bucket = tmp_path / "bucket"
     shutil.copytree(model_dir, bucket / "models" / "v1")
@@ -76,8 +76,9 @@ def test_api_charge_depuis_model_uri(model_dir, tmp_path, monkeypatch):
     monkeypatch.setenv("MODEL_URI", "s3://b/models/v1")
     monkeypatch.setenv("MODEL_DIR", str(tmp_path / "absent"))  # MODEL_URI doit l'emporter
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("API_KEY", api_key)  # TP8 : /v1/model exige la clé
     from velov.api.main import app
 
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-API-Key": api_key}) as c:
         assert c.get("/ready").status_code == 200
         assert c.get("/v1/model").json()["model_version"] == "0.0.0-test"

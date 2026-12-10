@@ -70,6 +70,9 @@ jobs:
     needs: [tests, secrets]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      # Clé jetable, propre à ce run : générée ici, jamais écrite dans le dépôt.
+      CI_API_KEY: ci-${{ github.run_id }}-${{ github.run_attempt }}-0000000000000000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -106,7 +109,7 @@ jobs:
           ./gitleaks dir image-fs --redact -v
       - name: Démarrer l'API et attendre /ready
         run: |
-          docker run -d --name velov-api -p 8000:8000 velov-api:ci
+          docker run -d --name velov-api -p 8000:8000 -e API_KEY="$CI_API_KEY" velov-api:ci
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/ready; then
               echo
@@ -120,7 +123,9 @@ jobs:
           exit 1
       - name: Une prédiction de bout en bout
         run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/v1/predict)" = 401
           curl -sf -X POST http://localhost:8000/v1/predict \
+            -H "X-API-Key: $CI_API_KEY" \
             -H "Content-Type: application/json" \
             -d '{"station_id": 1, "timestamp": "2026-10-06T08:00:00+02:00", "capacity": 20,
                  "bikes_available": 12, "temperature": 14.5, "is_raining": false}'

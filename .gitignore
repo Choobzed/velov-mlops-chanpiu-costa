@@ -18,6 +18,7 @@ mlruns/
 secrets/*
 !secrets/postgres_password.example
 !secrets/pgadmin_password.example
+!secrets/api_key.example
 
 # dbt : fichiers générés à chaque exécution
 dbt/target/

@@ -21,13 +21,39 @@ def model_dir(tmp_path_factory) -> Path:
     return out
 
 
+# TP8 : une clé factice, réservée aux tests (jamais utilisée sur la VM ni dans le cloud).
+TEST_API_KEY = "cle-de-test-" + "0" * 32
+
+
 @pytest.fixture
-def client(model_dir, monkeypatch):
+def api_key() -> str:
+    return TEST_API_KEY
+
+
+@pytest.fixture
+def api_env(model_dir, monkeypatch):
     monkeypatch.setenv("MODEL_DIR", str(model_dir))
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("API_KEY_FILE", raising=False)
+    monkeypatch.setenv("API_KEY", TEST_API_KEY)
+    return monkeypatch
+
+
+@pytest.fixture
+def client(api_env):
+    """Un client qui présente la bonne clé : les tests fonctionnels ne changent pas."""
     from velov.api.main import app
 
-    with TestClient(app) as c:  # le "with" déclenche le lifespan (chargement du modèle)
+    with TestClient(app, headers={"X-API-Key": TEST_API_KEY}) as c:  # "with" : lifespan
+        yield c
+
+
+@pytest.fixture
+def anonymous_client(api_env):
+    """Un client sans clé : ce que voit n'importe qui sur le réseau."""
+    from velov.api.main import app
+
+    with TestClient(app) as c:
         yield c
 
 
