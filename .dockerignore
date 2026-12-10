@@ -15,10 +15,19 @@ __pycache__/
 .ruff_cache/
 **/*.egg-info/
 
-# Secrets : jamais dans une image
+# Secrets : jamais dans une image (TP8 : clé TLS, variables AWS, identifiants)
 .env
 .env.*
 secrets/
+certs/
+deploy/env.sh
+.aws/
+*.key
+*.pem
+
+# Export du registre (TP7) et rapports : jamais dans le contexte de build
+export/
+reports/
 
 # Données et suivi d'expériences : inutiles au serving
 data/

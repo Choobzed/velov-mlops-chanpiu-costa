@@ -87,6 +87,23 @@ jobs:
           python -m velov.train --data data/velov_history.csv --out models --version 0.0.0-ci --test-days 7
       - name: Construire l'image
         run: docker build --build-arg VERSION=0.0.0-ci --build-arg COMMIT="${GITHUB_SHA::7}" -t velov-api:ci .
+      - name: Aucun secret dans l'image (TP8)
+        # On aplatit le système de fichiers de l'image et gitleaks le parcourt :
+        # un secret copié par erreur (COPY . ., .env, clé) fait échouer le job.
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check -
+          tar -xzf gitleaks.tar.gz gitleaks
+          docker create --name scan velov-api:ci
+          mkdir image-fs && docker export scan | tar -x -C image-fs \
+            --exclude='usr/*' --exclude='opt/venv/lib/*' --exclude='proc' --exclude='sys' --exclude='dev'
+          docker rm scan
+          ./gitleaks dir image-fs --redact -v
       - name: Démarrer l'API et attendre /ready
         run: |
           docker run -d --name velov-api -p 8000:8000 velov-api:ci
