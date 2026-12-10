@@ -210,3 +210,38 @@ docker volume ls | grep grafanadata          # nom exact du volume
 docker volume rm <projet>_grafanadata
 docker compose up -d grafana                 # le tableau réapparaît dans le dossier Velov
 ```
+
+
+## 9. Sécurité : clé d'API et secrets (TP8)
+
+Depuis le TP8, les routes `/v1` exigent l'en-tête `X-API-Key`. `/health` et `/ready` restent ouvertes.
+
+| Environnement | Où est la clé | Comment l'API la reçoit |
+|---|---|---|
+| VM | `~/velov-mlops/secrets/api_key` (jamais dans git) | secret Docker, `API_KEY_FILE=/run/secrets/api_key` |
+| Fargate | Secrets Manager, `velov/b06/api-key` | injectée par ECS dans `API_KEY` au démarrage |
+
+### Vérifier
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://<hôte>:8000/v1/model                          # 401
+curl -s -o /dev/null -w "%{http_code}\n" -H "X-API-Key: $VELOV_API_KEY" http://<hôte>:8000/v1/model   # 200
+docker compose logs api | grep "Clé d'API"     # « chargée depuis API_KEY_FILE », jamais la valeur
+```
+
+### Incidents
+
+| Symptôme | Cause probable | Action |
+|---|---|---|
+| Tous les clients reçoivent 401 | clé changée côté serveur, pas côté clients | redonner la nouvelle clé aux clients (`VELOV_API_KEY`) |
+| `/v1` répond 503 « Clé d'API non configurée » | `secrets/api_key` absent, ou secret non injecté | VM : recréer le fichier puis `docker compose up -d api` ; Fargate : vérifier la section `secrets` de la définition de tâche et le droit `secretsmanager:GetSecretValue` du rôle d'exécution |
+| Tâche Fargate bloquée en `PENDING` puis arrêtée, « ResourceInitializationError » | le rôle d'exécution ne peut pas lire le secret | `aws iam get-role-policy --role-name velov-exec-b06 --policy-name lire-secrets-b06` |
+
+### Changer la clé (rotation, ou fuite suspectée)
+
+1. VM : `openssl rand -hex 32 > secrets/api_key`, puis `docker compose up -d --force-recreate api`.
+2. Cloud : `aws secretsmanager put-secret-value --secret-id velov/b06/api-key --secret-string "$(openssl rand -hex 32)"`,
+   puis `aws ecs update-service --cluster velov-b06 --service api --force-new-deployment`
+   (ECS ne relit le secret qu'au démarrage d'une tâche).
+3. Transmettre la nouvelle clé aux clients par un canal privé, jamais dans git ni sur Teams.
+4. Une clé poussée dans git est compromise même après suppression du commit : la changer.

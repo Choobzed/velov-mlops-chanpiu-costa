@@ -36,6 +36,8 @@
 - Données personnelles : oui / non, justification :
 
 ## 7. Exploitation
+- Accès (TP8) : `/v1/predict`, `/v1/predict/batch` et `/v1/model` exigent une clé d'API (`X-API-Key`), une clé par environnement (VM : secret Docker ; cloud : Secrets Manager). Voir ADR-0003 et runbook, section 9.
+- Le modèle servi dans le cloud est lu depuis S3 par un rôle qui ne peut lire que `models/*` ; le bucket refuse les accès hors TLS.
 - Latence cible :
 - Fréquence de réentraînement prévue :
 - Lien vers le runbook :
